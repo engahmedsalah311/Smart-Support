@@ -1,0 +1,35 @@
+services:
+  qdrant:
+    image: qdrant/qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - documents_storage:/app/Storage/Documents
+    environment:
+      Qdrant__Host: qdrant
+      Ollama__BaseUrl: http://host.docker.internal:11434
+      ConnectionStrings__DefaultConnection: ${DEFAULT_CONNECTION}
+      OpenAI__ApiKey: ${OPENAI_API_KEY}
+    depends_on:
+      - qdrant
+
+
+
+
+
+volumes:
+  qdrant_storage:
+    external: true
+
+  documents_storage:

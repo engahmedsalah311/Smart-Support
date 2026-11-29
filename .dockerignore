@@ -1,0 +1,22 @@
+
+# Build artifacts
+**/bin/
+**/obj/
+**/TestResults/
+
+# IDE files
+**/.vs/
+.vscode/
+
+# Git
+.git/
+
+# Local configuration and secrets
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/secrets*.json
+.env
+.env.*
+
+# Local uploaded documents
+SmartSupport.Api/Storage/Documents/

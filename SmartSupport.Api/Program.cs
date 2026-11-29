@@ -128,26 +128,18 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 
-    // Enable Swagger UI
-    app.UseSwagger();
-    app.UseSwaggerUI();
-
-    app.UseHangfireDashboard("/hangfire/SmartSupportJob");
+    
 }
+
+// Enable Swagger UI
+app.UseSwagger();
+app.UseSwaggerUI();
+
+app.UseHangfireDashboard("/hangfire/SmartSupportJob");
 
 app.UseHttpsRedirection();
 app.MapControllers();
 
 
-//app.MapGet("/test-qdrant", async (QdrantClient client) =>
-//{
-//    var collections = await client.ListCollectionsAsync();
-
-//    return Results.Ok(new
-//    {
-//        IsConnected = true,
-//        Collections = collections
-//    });
-//});
 
 app.Run();
