@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -9,26 +9,20 @@
 
   <ItemGroup>
     <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" />
-    <PackageReference Include="Hangfire.SqlServer" Version="1.8.25" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.8" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.14">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
-    <PackageReference Include="PdfPig" Version="0.1.16" />
-    <PackageReference Include="Qdrant.Client" Version="1.20.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SmartSupport.Chat.Infrastructure\SmartSupport.Chat.Infrastructure.csproj" />
+    <ProjectReference Include="..\SmartSupport.Identity.Infrastructure\SmartSupport.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\SmartSupport.KnowledgeBase.Infrastructure\SmartSupport.KnowledgeBase.Infrastructure.csproj" />
+  </ItemGroup>
 	<ItemGroup>
-		<None Update="AI\Tokenizers\vocab.txt">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
 	</ItemGroup>
 </Project>

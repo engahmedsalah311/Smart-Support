@@ -1,63 +1,84 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartSupport.Api.AI.Documents;
+using SmartSupport.Api.Infrastructure.Http;
+using SmartSupport.BuildingBlocks.Security;
+using SmartSupport.KnowledgeBase.Application.DTOs;
+using SmartSupport.KnowledgeBase.Application.Interfaces;
 
-namespace SmartSupport.Api.Controllers
+namespace SmartSupport.Api.Controllers;
+
+[ApiController]
+[Route("api/documents")]
+[Authorize(Policy = SmartSupportPolicies.TenantAdmin)]
+public class DocumentsController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class DocumentsController : ControllerBase
+    private readonly IDocumentIngestionService _documentService;
+
+    public DocumentsController(IDocumentIngestionService documentService)
     {
-        private readonly DocumentIngestionService _ingestionService;
+        _documentService = documentService;
+    }
 
-        public DocumentsController(DocumentIngestionService ingestionService)
-        {
-            _ingestionService = ingestionService;
-        }
+    [HttpPost("upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(25 * 1024 * 1024)]
+    public async Task<IActionResult> Upload(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = file.OpenReadStream();
 
+        var result = await _documentService.UploadAsync(
+            new DocumentUploadRequest(stream, file.FileName, file.Length),
+            cancellationToken);
 
-        [HttpPost]
-        [Consumes("multipart/form-data")]
-        [RequestSizeLimit(21 * 1024 * 1024)]
-        public async Task<IActionResult> Upload(IFormFile file,CancellationToken cancellationToken)
-        {
-            try
-            {
-                var result = await _ingestionService.UploadAsync(
-                    file,
-                    cancellationToken);
+        if (result.IsFailure)
+            return this.ToProblem(result.Error);
 
-                return Accepted(result);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
+        return Accepted(result.Value);
+    }
 
-        [HttpPost("{id:guid}/reprocess")]
-        public async Task<IActionResult> Reprocess(
-            Guid id,
-            CancellationToken cancellationToken)
-        {
-            var queued = await _ingestionService.ReprocessAsync(
-                id,
-                cancellationToken);
+    [HttpGet]
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+    {
+        var result = await _documentService.GetDocumentsAsync(cancellationToken);
 
-            if (!queued)
-            {
-                return NotFound(new
-                {
-                    message = "Document was not found."
-                });
-            }
+        if (result.IsFailure)
+            return this.ToProblem(result.Error);
 
-            return Accepted(new
-            {
-                documentId = id,
-                message = "Document reprocessing has been queued."
-            });
-        }
+        return Ok(result.Value);
+    }
 
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _documentService.GetDocumentAsync(id, cancellationToken);
+
+        if (result.IsFailure)
+            return this.ToProblem(result.Error);
+
+        return Ok(result.Value);
+    }
+
+    [HttpPost("{id:guid}/reprocess")]
+    public async Task<IActionResult> Reprocess(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _documentService.ReprocessAsync(id, cancellationToken);
+
+        if (result.IsFailure)
+            return this.ToProblem(result.Error);
+
+        return Accepted();
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _documentService.DeleteAsync(id, cancellationToken);
+
+        if (result.IsFailure)
+            return this.ToProblem(result.Error);
+
+        return NoContent();
     }
 }

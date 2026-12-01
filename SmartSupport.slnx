@@ -1,3 +1,22 @@
 <Solution>
+  <Folder Name="/BuildingBlocks/">
+    <Project Path="SmartSupport.BuildingBlocks/SmartSupport.BuildingBlocks.csproj" Id="ee97b6c2-5617-4b1d-b42f-080edc5017d9" />
+  </Folder>
+  <Folder Name="/Modules/" />
+  <Folder Name="/Modules/Chat/">
+    <Project Path="SmartSupport.Chat.Application/SmartSupport.Chat.Application.csproj" Id="7cebfd42-2ede-4363-8ae5-85571b146e0f" />
+    <Project Path="SmartSupport.Chat.Domain/SmartSupport.Chat.Domain.csproj" Id="c177099f-4e32-45b4-bc3e-0d0b5f0edebd" />
+    <Project Path="SmartSupport.Chat.Infrastructure/SmartSupport.Chat.Infrastructure.csproj" Id="f7836825-f42d-4d36-a5e4-342253a13bd9" />
+  </Folder>
+  <Folder Name="/Modules/Identity/">
+    <Project Path="SmartSupport.Identity.Application/SmartSupport.Identity.Application.csproj" />
+    <Project Path="SmartSupport.Identity.Domain/SmartSupport.Identity.Domain.csproj" />
+    <Project Path="SmartSupport.Identity.Infrastructure/SmartSupport.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Modules/KnowledgeBase/">
+    <Project Path="SmartSupport.KnowledgeBase.Application/SmartSupport.KnowledgeBase.Application.csproj" Id="6b0c3c59-2554-4458-a143-3cc0a1f96491" />
+    <Project Path="SmartSupport.KnowledgeBase.Domain/SmartSupport.KnowledgeBase.Domain.csproj" Id="14883c79-1920-49cc-a356-552fb47dde2c" />
+    <Project Path="SmartSupport.KnowledgeBase.Infrastructure/SmartSupport.KnowledgeBase.Infrastructure.csproj" Id="a657fc5c-2bb9-4b58-bdf7-19c8919c2a2b" />
+  </Folder>
   <Project Path="SmartSupport.Api/SmartSupport.Api.csproj" />
 </Solution>
