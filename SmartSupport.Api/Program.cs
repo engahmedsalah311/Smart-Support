@@ -1,153 +1,137 @@
-
-using Hangfire;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using Qdrant.Client;
-using SmartSupport.Api.AI.Abstraction;
-using SmartSupport.Api.AI.Documents;
-using SmartSupport.Api.AI.Providers.Ollama;
-using SmartSupport.Api.AI.Providers.OpenAI;
-using SmartSupport.Api.AI.Tokenizer;
-using SmartSupport.Api.Data;
-using SmartSupport.Api.Options;
-using SmartSupport.Api.Options.Ollama;
-using SmartSupport.Api.Options.OpenAI;
-using SmartSupport.Api.Services;
-using SmartSupport.Api.Services.AI;
-using SmartSupport.Api.Services.FileStorage;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using SmartSupport.Api.Infrastructure.Http;
+using SmartSupport.Api.Infrastructure.MultiTenancy;
+using SmartSupport.BuildingBlocks.MultiTenancy;
+using SmartSupport.BuildingBlocks.Security;
+using SmartSupport.Chat.Infrastructure;
+using SmartSupport.Identity.Infrastructure;
+using SmartSupport.Identity.Infrastructure.Options;
+using SmartSupport.KnowledgeBase.Infrastructure.DependencyInjection;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration
-    .GetConnectionString("DefaultConnection");
 
-builder.Services.AddDbContext<SmartSupportDbContext>(options =>
+
+builder.Services.AddCors(options =>
 {
-    options.UseSqlServer(connectionString);
+	options.AddPolicy("SmartAppPolicy", policy =>
+	{
+		policy
+		.WithOrigins("http://localhost:4200")
+		.AllowAnyHeader()
+		.AllowAnyMethod();
+	});
 });
 
-builder.Services.AddHangfire(configuration => configuration
-    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-    .UseSimpleAssemblyNameTypeSerializer()
-    .UseRecommendedSerializerSettings()
-    .UseSqlServerStorage(connectionString));
+var jwtSettings = builder.Configuration
+	.GetSection("Jwt")
+	.Get<JwtOptions>()
+	?? throw new InvalidOperationException(
+		"JWT configuration is missing.");
 
-builder.Services.AddHangfireServer();
-builder.Services.AddOpenApi();
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey) ||
+	Encoding.UTF8.GetByteCount(jwtSettings.SecretKey) < 32)
+{
+	throw new InvalidOperationException(
+		"JWT SecretKey must be at least 32 bytes for HS256.");
+}
 
-builder.Services.Configure<OllamaOptions>
-    (builder.Configuration.GetSection(OllamaOptions.SectionName));
-
-builder.Services.Configure<QdrantOptions>(
-    builder.Configuration.GetSection(QdrantOptions.SectionName));
-
-builder.Services.Configure<StorageOptions>(
-    builder.Configuration.GetSection(StorageOptions.SectionName));
-
-builder.Services.Configure<AIOptions>(
-    builder.Configuration.GetSection(AIOptions.SectionName));
-
-builder.Services.Configure<OpenAIOptions>(
-    builder.Configuration.GetSection(OpenAIOptions.SectionName));
-
-
-// Add Swagger services
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// API
 builder.Services.AddControllers();
-builder.Services.AddScoped<PdfTextExtractor>();
-builder.Services.AddScoped<TextChunker>();
-builder.Services.AddScoped<IAiService, AiAssistantService>();
-builder.Services.AddSingleton<TokenizerService>();
-builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
-builder.Services.AddScoped<DocumentIngestionService>();
-builder.Services.AddScoped<IDocumentProcessingService, DocumentProcessingService>();
-builder.Services.AddScoped<IVectorSearchService, QdrantVectorSearchService>();
-builder.Services.AddScoped<ILLMClientResolver,LLMClientResolver>();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddSingleton<QdrantClient>(serviceProvider =>
+// Tenant context (resolved only from validated JWT claims)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentTenant, CurrentTenant>();
+
+// Modules
+builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddKnowledgeBase(builder.Configuration);
+builder.Services.AddChatModule(builder.Configuration);
+
+// Swagger
+builder.Services.AddSwaggerGen(options =>
 {
-    var options = serviceProvider
-        .GetRequiredService<IOptions<QdrantOptions>>()
-        .Value;
+	options.SwaggerDoc("v1", new OpenApiInfo
+	{
+		Title = "SmartSupport API",
+		Version = "v1"
+	});
 
-    return new QdrantClient(options.Host);
-});
-#region AI providers
-#region Ollama
-builder.Services.AddHttpClient<OllamaChatClient>((sp, client) =>
-{
-    var options = sp
-        .GetRequiredService<IOptions<OllamaOptions>>()
-        .Value;
+	options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+	{
+		Name = "Authorization",
+		Type = SecuritySchemeType.Http,
+		Scheme = "bearer",
+		BearerFormat = "JWT",
+		In = ParameterLocation.Header,
+		Description = "Enter JWT Access Token"
+	});
 
-    client.BaseAddress = new Uri(options.BaseUrl);
-    client.Timeout = TimeSpan.FromMinutes(5);
-});
-
-// Register Ollama with Key
-builder.Services.AddKeyedScoped<ILLMClient>(
-    "Ollama",
-    (sp, key) => sp.GetRequiredService<OllamaChatClient>());
-#endregion
-#region OpenAI
-builder.Services.AddHttpClient<OpenAIChatClient>((sp, client) =>
-{
-    client.BaseAddress = new Uri("https://api.openai.com/v1/");
-    client.Timeout = TimeSpan.FromMinutes(5);
-
-    var options = sp
-        .GetRequiredService<IOptions<OpenAIOptions>>()
-        .Value;
-
-    client.DefaultRequestHeaders.Authorization =
-        new System.Net.Http.Headers.AuthenticationHeaderValue(
-            "Bearer",
-            options.ApiKey);
+	options.AddSecurityRequirement(document =>
+		new OpenApiSecurityRequirement
+		{
+			[new OpenApiSecuritySchemeReference("Bearer", document)] = []
+		});
 });
 
-builder.Services.AddKeyedScoped<ILLMClient>(
-    "OpenAI",
-    (sp, key) => sp.GetRequiredService<OpenAIChatClient>());
-#endregion
-#endregion
-
+// JWT Authentication
 builder.Services
-    .AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>((serviceProvider, client) =>
-    {
-        var options = serviceProvider
-            .GetRequiredService<IOptions<OllamaOptions>>()
-            .Value;
+	.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+	.AddJwtBearer(options =>
+	{
+		options.MapInboundClaims = false;
 
-        client.BaseAddress = new Uri(options.BaseUrl);
-        client.Timeout = TimeSpan.FromMinutes(5);
-    });
+		options.TokenValidationParameters = new TokenValidationParameters
+		{
+			ValidateIssuer = true,
+			ValidateAudience = true,
+			ValidateLifetime = true,
+			ValidateIssuerSigningKey = true,
+
+			ValidIssuer = jwtSettings.Issuer,
+			ValidAudience = jwtSettings.Audience,
+
+			IssuerSigningKey = new SymmetricSecurityKey(
+				Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
+
+			NameClaimType = SmartSupportClaimTypes.Name,
+			ClockSkew = TimeSpan.Zero
+		};
+	});
+
+// Authorization
+builder.Services.AddAuthorizationBuilder()
+	.AddPolicy(SmartSupportPolicies.TenantUser, policy => policy
+		.RequireAuthenticatedUser()
+		.RequireClaim(SmartSupportClaimTypes.TenantId)
+		.RequireClaim(SmartSupportClaimTypes.UserId))
+	.AddPolicy(SmartSupportPolicies.TenantAdmin, policy => policy
+		.RequireAuthenticatedUser()
+		.RequireClaim(SmartSupportClaimTypes.TenantId)
+		.RequireClaim(SmartSupportClaimTypes.UserId)
+		.RequireClaim(SmartSupportClaimTypes.IsTenantAdmin, "true", "True"));
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
+// HTTP Pipeline
+app.UseExceptionHandler();
 
-    // Enable Swagger UI
-    app.UseSwagger();
-    app.UseSwaggerUI();
-
-    app.UseHangfireDashboard("/hangfire/SmartSupportJob");
-}
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseHttpsRedirection();
+
+app.UseCors("SmartAppPolicy");
+
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
-
-
-//app.MapGet("/test-qdrant", async (QdrantClient client) =>
-//{
-//    var collections = await client.ListCollectionsAsync();
-
-//    return Results.Ok(new
-//    {
-//        IsConnected = true,
-//        Collections = collections
-//    });
-//});
 
 app.Run();
